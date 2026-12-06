@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>LÀNG GIÓ ONLINE — Prototype</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#182b32;font-family:system-ui;color:#fff;touch-action:none}
+#game{display:block;width:100vw;height:100vh;image-rendering:pixelated;background:#7dbb70}
+#hud{position:fixed;inset:10px 10px auto 10px;display:flex;justify-content:space-between;pointer-events:none;text-shadow:2px 2px #263b32;font-weight:700}
+.pill{background:#203c36cc;border:2px solid #d8d39a;border-radius:9px;padding:6px 10px;font-size:13px}
+#hint{position:fixed;left:50%;top:54px;transform:translateX(-50%);background:#203c36cc;border:2px solid #d8d39a;border-radius:8px;padding:6px 10px;font-size:12px;white-space:nowrap}
+#controls{position:fixed;inset:auto 18px 18px 18px;display:flex;justify-content:space-between;align-items:end;pointer-events:none}
+#pad{width:132px;height:132px;position:relative;pointer-events:auto}
+.key{position:absolute;width:42px;height:42px;border-radius:10px;background:#24473dcc;border:2px solid #e7dda0;color:white;font-size:20px;font-weight:bold;display:grid;place-items:center;user-select:none}
+#up{left:45px;top:0}#down{left:45px;bottom:0}#left{left:0;top:45px}#right{right:0;top:45px}
+#action{pointer-events:auto;width:76px;height:76px;border-radius:50%;background:#b56b3e;border:3px solid #f4d89a;color:#fff;font-weight:800}
+#toast{position:fixed;left:50%;bottom:160px;transform:translateX(-50%);background:#203c36ed;border:2px solid #e7dda0;border-radius:8px;padding:8px 12px;display:none}
+#start{position:fixed;inset:0;background:#172b2beF;display:grid;place-items:center;text-align:center;padding:24px}
+#start section{max-width:420px;background:#294b3d;border:3px solid #e6d99c;border-radius:16px;padding:24px}
+#start h1{font-size:26px;margin:0 0 8px;color:#ffe49b}#start p{line-height:1.5;color:#e5f0d8}
+button{font:inherit;cursor:pointer}#play{background:#e7b65d;color:#26372e;border:0;border-radius:10px;padding:12px 24px;font-weight:900}
+</style></head>
+<body>
+<canvas id="game"></canvas>
+<div id="hud"><div class="pill">🍃 LÀNG GIÓ ONLINE</div><div class="pill" id="coords">Ngày 1 · Làng Gió</div></div>
+<div id="hint">Di chuyển để khám phá · Đến gần vật thể để tương tác</div>
+<div id="controls"><div id="pad">
+<div class="key" id="up">▲</div><div class="key" id="down">▼</div><div class="key" id="left">◀</div><div class="key" id="right">▶</div>
+</div><button id="action">TƯƠNG<br>TÁC</button></div>
+<div id="toast"></div>
+<div id="start"><section><h1>🍃 LÀNG GIÓ ONLINE</h1><p>Thế giới làng quê fantasy 2D Pixel.<br>Khám phá làng, rừng, hồ và gặp dân làng.</p><p><small>Bản dựng thử nghiệm chạy trên trình duyệt Android. Chế độ nhiều người chơi cần máy chủ và chưa được kết nối trong bản này.</small></p><button id="play">VÀO LÀNG</button></section></div>
+<script>
+const c=document.getElementById('game'),ctx=c.getContext('2d');ctx.imageSmoothingEnabled=false;
+let W=0,H=0,camX=0,camY=0,started=false,toastTimer=0;
+function resize(){c.width=Math.floor(innerWidth*.65)*2;c.height=Math.floor(innerHeight*.65)*2;W=c.width;H=c.height}addEventListener('resize',resize);resize();
+const world={w:2400,h:1800};
+const player={x:480,y:520,dir:'down',speed:3.1};
+const keys={};let joy={x:0,y:0};
+const objects=[];
+function obj(type,x,y,w,h,color,name){objects.push({type,x,y,w,h,color,name})}
+obj('house',330,300,150,115,'#d88b59','Nhà trưởng làng');
+obj('house',690,360,135,105,'#c77d55','Nhà dân làng');
+obj('house',950,700,150,110,'#d99c60','Quán hàng');
+for(let i=0;i<22;i++){let x=100+(i*173)%2200,y=100+(i*251)%1500;if(Math.abs(x-480)>180||Math.abs(y-520)>160)obj('tree',x,y,54,66,'#347d4b','Cây');
+}
+obj('lake',1450,350,390,260,'#4b9fc1','Hồ Mây');
+obj('npc',590,590,24,34,'#e9bd70','Bác trưởng làng');
+obj('npc',1050,790,24,34,'#d98bb1','Cô bán hàng');
+function rect(x,y,w,h,col){ctx.fillStyle=col;ctx.fillRect(Math.round(x),Math.round(y),w,h)}
+function draw(){
+ ctx.clearRect(0,0,W,H);camX=Math.max(0,Math.min(world.w-W/2,player.x-W/2));camY=Math.max(0,Math.min(world.h-H/2,player.y-H/2));
+ ctx.save();ctx.translate(-camX,-camY);
+ rect(0,0,world.w,world.h,'#83bd72');
+ // pixel grass texture
+ for(let y=0;y<world.h;y+=42)for(let x=0;x<world.w;x+=42){if(((x*7+y*3)%5)===0)rect(x+8,y+12,5,3,'#70ad67');}
+ // paths
+ rect(250,475,1000,90,'#c9ad78');rect(430,250,70,800,'#c9ad78');rect(900,500,75,550,'#c9ad78');
+ // water
+ for(const o of objects){
+ if(o.type==='lake'){rect(o.x,o.y,o.w,o.h,'#438eae');for(let i=0;i<30;i++)rect(o.x+(i*47)%o.w,o.y+(i*71)%o.h,26,4,'#78c4d0');}
+ }
+ // objects
+ for(const o of objects){
+ if(o.type==='tree'){rect(o.x+19,o.y+38,16,28,'#765239');rect(o.x+4,o.y+10,48,38,'#286d45');rect(o.x+12,o.y+2,31,30,'#398653');rect(o.x+16,o.y+10,8,6,'#65a85a');}
+ if(o.type==='house'){rect(o.x,o.y+35,o.w,o.h-35,'#e6c995');rect(o.x-8,o.y+25,o.w+16,18,'#884d42');rect(o.x+o.w/2-15,o.y+o.h-48,30,48,'#80513b');rect(o.x+18,o.y+55,25,23,'#7bb5bd');rect(o.x+o.w-43,o.y+55,25,23,'#7bb5bd');}
+ if(o.type==='npc'){rect(o.x+5,o.y+12,15,20,o.color);rect(o.x+4,o.y,17,15,'#f0c99b');rect(o.x+7,o.y+5,3,3,'#302c29');rect(o.x+16,o.y+5,3,3,'#302c29');}
+ }
+ // player
+ rect(player.x-9,player.y-4,19,26,'#315d9b');rect(player.x-8,player.y-17,17,16,'#efc89a');rect(player.x-10,player.y-21,21,8,'#68452f');rect(player.x-5,player.y-10,3,3,'#292b30');rect(player.x+4,player.y-10,3,3,'#292b30');rect(player.x-6,player.y+20,5,7,'#563d34');rect(player.x+3,player.y+20,5,7,'#563d34');
+ ctx.restore();
+ // minimap
+ rect(W-122,18,104,78,'#284a3d');rect(W-118,22,96,70,'#83bd72');rect(W-82,54,30,5,'#c9ad78');rect(W-68,42,5,32,'#c9ad78');rect(W-62,58,5,5,'#e7c36e');
+ requestAnimationFrame(draw);
+}
+function showToast(t){let el=document.getElementById('toast');el.textContent=t;el.style.display='block';clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.style.display='none',2200)}
+function update(){let dx=joy.x+(keys.ArrowRight?1:0)-(keys.ArrowLeft?1:0),dy=joy.y+(keys.ArrowDown?1:0)-(keys.ArrowUp?1:0);let n=Math.hypot(dx,dy)||1;dx/=n;dy/=n;player.x=Math.max(30,Math.min(world.w-30,player.x+dx*player.speed));player.y=Math.max(30,Math.min(world.h-30,player.y+dy*player.speed));if(Math.abs(dx)+Math.abs(dy)>.1)player.dir=Math.abs(dx)>Math.abs(dy)?(dx>0?'right':'left'):(dy>0?'down':'up');document.getElementById('coords').textContent=`Ngày 1 · ${Math.round(player.x)}, ${Math.round(player.y)}`;requestAnimationFrame(update)}
+function interact(){let near=objects.filter(o=>Math.hypot((o.x+o.w/2)-player.x,(o.y+o.h/2)-player.y)<105).sort((a,b)=>Math.hypot(a.x-player.x,a.y-player.y)-Math.hypot(b.x-player.x,b.y-player.y))[0];if(near)showToast(near.type==='tree'?'🌳 Bạn tìm thấy gỗ và lá cây!':near.type==='lake'?'🐟 Mặt hồ lấp lánh. Hãy chuẩn bị cần câu!':near.type==='npc'?'💬 '+near.name+': Chào mừng bạn đến Làng Gió!':'🏡 Đây là '+near.name+'.');else showToast('🍃 Hãy khám phá quanh làng nhé!')}
+for(const [id,k] of [['up','ArrowUp'],['down','ArrowDown'],['left','ArrowLeft'],['right','ArrowRight']]){let el=document.getElementById(id);el.addEventListener('pointerdown',e=>{e.preventDefault();keys[k]=true});['pointerup','pointercancel','pointerleave'].forEach(ev=>el.addEventListener(ev,()=>keys[k]=false))}
+addEventListener('keydown',e=>keys[e.key]=true);addEventListener('keyup',e=>keys[e.key]=false);
+document.getElementById('action').addEventListener('pointerdown',interact);
+document.getElementById('play').onclick=()=>{document.getElementById('start').style.display='none';started=true};
+draw();update();
+</script></body></html>
